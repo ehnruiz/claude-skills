@@ -26,6 +26,10 @@ class PreCompactTest(unittest.TestCase):
         subprocess.run(["git", "init", "-q", "-b", "main", str(self.repo)], check=True)
         subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "--allow-empty", "-m", "init"], check=True, env=env)
         self.log = handoff_notice.handoff_dir(str(self.repo), self.home) / "compactions.log"
+        env_patch = mock.patch.dict(os.environ)  # the project folder of a session running the tests must not leak in
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
+        os.environ.pop("CLAUDE_PROJECT_DIR", None)
 
     def event(self, **fields):
         return {"session_id": "s1", "trigger": "auto", "cwd": str(self.repo), **fields}
@@ -102,6 +106,31 @@ class PreCompactTest(unittest.TestCase):
         subprocess.run(["git", "-C", str(self.repo), "worktree", "add", "-q", "-b", "feature", str(tree)], check=True)
         pre_compact.record(self.event(cwd=str(tree)), self.home)
         self.assertEqual(self.lines()[0].split("\t")[3], "feature")
+
+    def add_handoff_skill(self):
+        skill = self.repo / ".claude" / "skills" / "handoff"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text("---\nname: handoff\n---\n")
+
+    def test_a_repository_with_its_own_handoff_skill_is_left_to_its_own_hook(self):
+        self.add_handoff_skill()
+        pre_compact.record(self.event(), self.home)
+        self.assertFalse(self.log.exists())
+
+    def test_the_project_folder_decides_when_the_session_is_in_a_subfolder(self):
+        self.add_handoff_skill()
+        sub = self.repo / "src"
+        sub.mkdir()
+        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.repo)}):
+            pre_compact.record(self.event(cwd=str(sub)), self.home)
+        self.assertFalse(self.log.exists())
+
+    def test_a_repository_with_other_skills_is_still_logged(self):
+        skill = self.repo / ".claude" / "skills" / "deploy"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text("---\nname: deploy\n---\n")
+        pre_compact.record(self.event(), self.home)
+        self.assertEqual(len(self.lines()), 1)
 
     def test_malformed_input_writes_nothing_and_never_raises(self):
         for event in ({}, {"session_id": ""}, {"session_id": 7}, {"session_id": "s1", "cwd": 5}, [], "text", None):

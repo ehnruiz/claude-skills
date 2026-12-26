@@ -6,6 +6,12 @@ Versions before 1.5.0 were not tagged. Their entries below are taken from the co
 
 ## Unreleased
 
+## 1.11.1 (2026-12-26)
+
+### Fixed
+
+- `pre_compact.py` logs nothing in a repository that has its own `handoff` skill, as `handoff_notice.py` already did. A repository with its own compaction hook writing to the same log got every compaction twice, which halved the history the log's 200 lines hold.
+
 ## 1.11.0 (2026-11-17)
 
 ### Added

@@ -6,6 +6,8 @@ folder handoff_notice.py reads, found by the same function): ISO time (UTC), ses
 branch, dirty-file count, and the first 10 dirty paths. The log keeps its last 200 lines.
 handoff_notice.py shows the session's newest line when the session resumes or restarts after a
 compaction, because the branch and the dirty files at that moment are what a compaction loses.
+It logs nothing in a repository that ships its own handoff skill: that repository's hook writes to the
+same file, and handoff_notice.py stays quiet there, so a second line would only push out older ones.
 Prints nothing and never fails: bookkeeping must not block a compaction.
 
 Run by path, Python puts this script's folder first on `sys.path`, which is how it imports
@@ -20,7 +22,7 @@ import re
 import subprocess
 import sys
 
-from handoff_notice import COMPACTIONS_LOG, git, handoff_dir
+from handoff_notice import COMPACTIONS_LOG, git, handoff_dir, has_own_handoff_skill
 
 MAX_LINES = 200
 MAX_PATHS = 10
@@ -39,6 +41,8 @@ def record(event, home):
         return
     cwd = event.get("cwd")
     cwd = cwd if isinstance(cwd, str) and cwd else os.getcwd()
+    if has_own_handoff_skill(cwd):
+        return
     try:
         branch = git(cwd, "rev-parse", "--abbrev-ref", "HEAD").strip() or "-"
         dirty = [line[3:].strip() for line in git(cwd, "status", "--porcelain", "-uall").split("\n") if line]
