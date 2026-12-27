@@ -159,7 +159,7 @@ Each subagent's model is set in its file. The `supervisor` skill sends work to t
 | Hook | Event | What it does |
 | --- | --- | --- |
 | [`handoff_notice.py`](hooks/handoff_notice.py) | SessionStart | Shows the opening of the project's newest handoff note when a session starts, and names `pick-up`. A resumed or compacted session also gets its last compaction line: the time, the branch and the files that were uncommitted. Quiet when there is neither, or when the repository has its own `handoff` skill. |
-| [`pre_compact.py`](hooks/pre_compact.py) | PreCompact | Logs each compaction (time, session, trigger, branch, uncommitted files) beside the handoff notes, for `handoff_notice.py` to report when the session continues. Prints nothing. |
+| [`pre_compact.py`](hooks/pre_compact.py) | PreCompact | Logs each compaction (time, session, trigger, branch, uncommitted files) beside the handoff notes, for `handoff_notice.py` to report when the session continues. Prints nothing, and logs nothing when the repository has its own `handoff` skill. |
 | [`config-protection.mjs`](hooks/README.md) | PreToolUse | Opt-in. Blocks edits to an existing lint, type, test, build or CI configuration file. |
 | [`commit-secrets.mjs`](hooks/README.md) | PreToolUse | Opt-in. Scans what a `git commit` would take and denies or asks when it finds a secret. |
 | [`git-guardrails.mjs`](hooks/README.md) | PreToolUse | Opt-in. Blocks `git push`, `git reset --hard`, `git clean` and `git branch -D` before they run. |

@@ -60,6 +60,12 @@ def handoff_dir(cwd, home):
     return pathlib.Path(home) / ".claude" / "projects" / project_slug(main_checkout(cwd)) / "handoffs"
 
 
+def has_own_handoff_skill(cwd):
+    """Whether the project ships its own handoff skill, which brings its own hooks for notes and compactions."""
+    project = os.environ.get("CLAUDE_PROJECT_DIR") or cwd
+    return (pathlib.Path(project) / ".claude" / "skills" / "handoff" / "SKILL.md").exists()
+
+
 def newest_note(folder):
     notes = [p for p in folder.glob("*.md") if p.is_file()] if folder.is_dir() else []
     return max(notes, key=lambda p: p.stat().st_mtime, default=None)
@@ -82,8 +88,7 @@ def last_compaction(folder, session_id):
 
 def notice(event, home):
     cwd = event.get("cwd") or os.getcwd()
-    project = os.environ.get("CLAUDE_PROJECT_DIR") or cwd
-    if (pathlib.Path(project) / ".claude" / "skills" / "handoff" / "SKILL.md").exists():
+    if has_own_handoff_skill(cwd):
         return None
     folder = handoff_dir(cwd, home)
     session_id = event.get("session_id")
