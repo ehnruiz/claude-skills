@@ -136,6 +136,31 @@ class PrGuardTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn(f"PR {PR} was opened", result.stderr)
 
+    def states(self, *states):
+        return {"data": {f"p{i}": s and {"pullRequest": {"state": s}} for i, s in enumerate(states)}}
+
+    def test_merged_and_closed_prs_need_no_monitor(self):
+        records = created(PR, "toolu_1") + created(PR2, "toolu_2") + self.monitor("https://github.com/a/b/pull/1")
+        result = self.run_hook(records, canned=self.states("MERGED", "CLOSED"))
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+        self.assertEqual(len(self.marker.read_text().splitlines()), 1)
+
+    def test_open_pr_beside_a_merged_one_still_blocks(self):
+        records = created(PR, "toolu_1") + created(PR2, "toolu_2") + self.monitor("https://github.com/a/b/pull/1")
+        result = self.run_hook(records, canned=self.states("MERGED", "OPEN"))
+        self.assertEqual(result.returncode, 2)
+        self.assertNotIn(PR, result.stderr)
+        self.assertIn(PR2, result.stderr)
+
+    def test_pr_whose_state_cannot_be_read_still_blocks(self):
+        records = created(PR) + self.monitor("https://github.com/a/b/pull/1")
+        self.assertEqual(self.run_hook(records, canned=self.states(None)).returncode, 2)
+        self.assertEqual(self.run_hook(records, gh_exit=1).returncode, 2)
+
+    def test_monitored_pr_never_calls_gh(self):
+        self.run_hook(created(PR) + self.monitor())
+        self.assertFalse(self.marker.exists())
+
     # review claims
 
     def claim(self, body="All the Devin threads are resolved."):

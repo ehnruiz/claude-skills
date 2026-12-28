@@ -6,6 +6,10 @@ Versions before 1.5.0 were not tagged. Their entries below are taken from the co
 
 ## Unreleased
 
+### Fixed
+
+- `pr_guard.py` no longer asks for the PR monitor on a pull request that is merged or closed. The monitor cannot be turned on for one, so a long session got the same reminder at the end of every response. It asks GitHub for the state of all of them in one call; when that call fails, the reminder stays.
+
 ## 1.11.1 (2026-12-26)
 
 ### Fixed
