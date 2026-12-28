@@ -5,11 +5,13 @@ Two corrections repeat across sessions. The agent opens a pull request and ends 
 turning on the desktop app's PR monitor, so the user has to ask for it. The agent also reports
 review threads as resolved or addressed while threads remain open on GitHub. The hook reads the
 session transcript and makes both checks executable. The monitor check runs only when the
-transcript shows the desktop app's PR tools (a CLI session has no monitor). The thread check runs
+transcript shows the desktop app's PR tools (a CLI session has no monitor), and skips a pull request
+GitHub reports as merged or closed, since the monitor cannot be turned on for one. The thread check runs
 only when the final message sounds like a resolution claim, and then asks GitHub through the gh
 CLI (the binary can be replaced with PR_GUARD_GH). A problem found exits 2 with the findings on
 stderr; when the stop hook is already active it reports through additionalContext instead, so it
-never loops. A malformed event, a missing transcript or a failed gh call always allows.
+never loops. A malformed event, a missing transcript or a failed thread check always allows; when the
+state of a pull request cannot be read, it counts as open.
 """
 
 import json
@@ -37,6 +39,7 @@ QUERY = (
 LAST_PRS = 3
 MAX_THREADS = 10
 GH_TIMEOUT = 20
+STATE_TIMEOUT = 8
 
 
 def urls_in(value):
@@ -112,12 +115,34 @@ def claims_resolved(text):
     return bool(CLAIM.search(text))
 
 
-def monitor_findings(created, monitored):
+def finished_prs(urls, gh):
+    """The URLs GitHub reports as merged or closed, asked in one call. A state that cannot be read is left out."""
+    if not urls:
+        return set()
+    # PR_URL limits owner and repo to word characters, dots and dashes, so they are safe inside the query.
+    parts = []
+    for i, url in enumerate(urls):
+        owner, repo, number = PR_URL.fullmatch(url).groups()
+        parts.append(f'p{i}:repository(owner:"{owner}",name:"{repo}"){{pullRequest(number:{number}){{state}}}}')
+    try:
+        proc = subprocess.run([gh, "api", "graphql", "-f", "query={" + " ".join(parts) + "}"],
+                              capture_output=True, text=True, timeout=STATE_TIMEOUT)
+        # gh exits 1 when one pull request cannot be read, and still prints the others.
+        data = json.loads(proc.stdout)["data"]
+        states = {url: ((data.get(f"p{i}") or {}).get("pullRequest") or {}).get("state") for i, url in enumerate(urls)}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError):
+        return set()
+    return {url for url, state in states.items() if state in ("MERGED", "CLOSED")}
+
+
+def monitor_findings(created, monitored, gh):
+    unmonitored = [url for url in created if url not in monitored]
+    finished = finished_prs(unmonitored, gh)
     return [
         f"PR {url} was opened this session and the PR monitor is not on. Call {MONITOR_TOOL} for it "
         "with auto_fix true (bind_pr first if get_status does not report it), then finish."
-        for url in created
-        if url not in monitored
+        for url in unmonitored
+        if url not in finished
     ]
 
 
@@ -168,7 +193,7 @@ def check(event, gh):
     except OSError:
         return [], []
     created, known, monitored, desktop, last_text = analyze(records, raw)
-    findings = monitor_findings(created, monitored) if desktop else []
+    findings = monitor_findings(created, monitored, gh) if desktop else []
     notes = []
     if known and claims_resolved(last_text):
         more, notes = thread_findings(known, gh)
